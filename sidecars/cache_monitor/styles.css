@@ -542,6 +542,10 @@ body {
   white-space: nowrap;
 }
 
+.step-model-cell {
+  white-space: nowrap;
+}
+
 .mini-bar-wrap {
   display: inline-flex;
   align-items: center;

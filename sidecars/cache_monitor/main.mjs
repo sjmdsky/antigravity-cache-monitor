@@ -158,6 +158,7 @@ function decodeStepMeta(buf) {
   let completedAtMs = null;
   let thinkingTokens = null;
   let responseTokens = null;
+  let genIdx = null;
 
   for (const f of parseProtoFields(buf)) {
     if (f.wire !== 2) continue;
@@ -186,6 +187,15 @@ function decodeStepMeta(buf) {
         thinkingTokens = think;
         responseTokens = resp;
       }
+    } else if (f.field === 20) {
+      let gidx = 0;
+      for (const rf of parseProtoFields(f.bytes)) {
+        if (rf.field === 3 && rf.wire === 0) {
+          gidx = Number(rf.val);
+          break;
+        }
+      }
+      genIdx = gidx;
     }
   }
 
@@ -199,7 +209,7 @@ function decodeStepMeta(buf) {
     ? Math.round(completedAtMs - createdAtMs)
     : null;
 
-  return { ttftMs, genMs, modelMs, thinkingTokens, responseTokens };
+  return { ttftMs, genMs, modelMs, thinkingTokens, responseTokens, genIdx };
 }
 
 function percentile(sorted, p) {
@@ -451,6 +461,7 @@ function readDbData(dbPath) {
     }
 
     const genByStepIdx = new Map();
+    const genByIdx = new Map();
     let latestContext = null;
     try {
       const gmRows = db.prepare('SELECT idx, data FROM gen_metadata ORDER BY idx').all();
@@ -476,16 +487,22 @@ function readDbData(dbPath) {
           latestBreakdown = gm.breakdown;
         }
 
+        let genRec = { ...gm, compacted: false, prevContextTokens: null };
         if (gm.primaryStepIdx !== null) {
           const compacted = Boolean(
             gm.compactionFlag > 0
             || (gm.compactionCutoff !== null && gm.compactionCutoff !== prevCutoff)
           );
           const prevContextTokens = compacted ? prevCtx : null;
-          genByStepIdx.set(gm.primaryStepIdx, { ...gm, compacted, prevContextTokens });
+          genRec = { ...gm, compacted, prevContextTokens };
+          genByStepIdx.set(gm.primaryStepIdx, genRec);
 
           if (gm.compactionCutoff !== null) prevCutoff = gm.compactionCutoff;
           if (gm.contextTokens !== null && gm.contextTokens > 0) prevCtx = gm.contextTokens;
+        }
+        const gmIdx = Number(row.idx);
+        if (Number.isFinite(gmIdx)) {
+          genByIdx.set(gmIdx, genRec);
         }
       }
 
@@ -594,7 +611,7 @@ function readDbData(dbPath) {
       // ignore tool query errors on older DB schemas
     }
 
-    return { timings, genByStepIdx, latestContext, tools };
+    return { timings, genByStepIdx, genByIdx, latestContext, tools };
   } catch {
     return null;
   } finally {
@@ -635,6 +652,7 @@ function parseTranscript(filePath, dbPath, sig) {
   const dbData = readDbData(dbPath);
   const dbTimings = dbData?.timings ?? null;
   const dbGen = dbData?.genByStepIdx ?? null;
+  const dbGenByIdx = dbData?.genByIdx ?? null;
 
   const entries = [];
   for (const line of raw.split(/\r?\n/)) {
@@ -678,7 +696,10 @@ function parseTranscript(filePath, dbPath, sig) {
 
     seq += 1;
     const stepIndex = Number.isFinite(Number(entry.step_index)) ? Number(entry.step_index) : null;
-    const gen = (stepIndex !== null && dbGen) ? dbGen.get(stepIndex) ?? null : null;
+    const timing = (stepIndex !== null && dbTimings) ? dbTimings.get(stepIndex) ?? null : null;
+    const gen = (stepIndex !== null && dbGen ? dbGen.get(stepIndex) : null)
+      ?? (timing?.genIdx != null && dbGenByIdx ? dbGenByIdx.get(timing.genIdx) : null)
+      ?? null;
     const inputTokens = toInt(entry.input_tokens);
     const cacheReadTokens = toInt(entry.cache_read_tokens);
     const cacheCreateTokens = toInt(entry.cache_creation_tokens ?? entry.cache_creation_input_tokens);
@@ -686,8 +707,9 @@ function parseTranscript(filePath, dbPath, sig) {
     const totalInput = inputTokens + cacheReadTokens + cacheCreateTokens;
     const hitPct = totalInput > 0 ? Math.round((cacheReadTokens * 100) / totalInput) : 0;
     const hitRate = totalInput > 0 ? Math.round((cacheReadTokens * 1000) / totalInput) / 10 : 0;
+    const actualModel = (gen?.modelSlug && gen.modelSlug.trim()) ? gen.modelSlug.trim() : null;
     const model = (typeof entry.model === 'string' && entry.model)
-      || gen?.modelSlug
+      || actualModel
       || gen?.modelDisplay
       || 'unknown';
     const isFirstForModel = !seenModels.has(model);
@@ -732,7 +754,6 @@ function parseTranscript(filePath, dbPath, sig) {
       ? (durationSec - modelDurationSec)
       : null;
 
-    const timing = (stepIndex !== null && dbTimings) ? dbTimings.get(stepIndex) ?? null : null;
     const ttftMs = timing?.ttftMs ?? null;
     const genMs = timing?.genMs ?? null;
     const modelMs = timing?.modelMs ?? null;
@@ -805,6 +826,7 @@ function parseTranscript(filePath, dbPath, sig) {
       seq,
       stepIndex,
       model,
+      actualModel,
       createdAt,
       inputTokens,
       cacheReadTokens,

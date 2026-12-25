@@ -1738,6 +1738,10 @@
         const retryTag = st.retryCount > 0
           ? `<span class="ev-tag ev-retry" title="${esc(tb.stepRetryTitle(st.retryCount, st.retryError, st.interrupted))}">↻${st.retryCount > 1 ? esc(st.retryCount) : ''}</span>`
           : '';
+        const stepModelText = st.actualModel || shortModel(st.model);
+        const stepModelTitle = (st.actualModel && st.model && st.actualModel !== st.model)
+          ? `${st.actualModel} (${st.model})`
+          : (st.actualModel || st.model);
         return `<tr class="${st.isMiss ? 'row-miss' : ''}">
           <td class="step-cell mono muted">#${esc(st.seq)}${compactTag}${retryTag}</td>
           <td class="num c-${tier}"${hitTitle ? ` title="${esc(hitTitle)}"` : ''}>${esc(pctLabel)}${st.isMiss ? '<span class="miss-flag" title="Cache Miss">⚠</span>' : ''}</td>
@@ -1746,7 +1750,7 @@
           <td class="num muted">${esc(fmtTokens(st.cacheReadTokens))} / ${esc(fmtTokens(st.inputTokens))}</td>
           <td class="num muted"${outTitle ? ` title="${esc(outTitle)}"` : ''}>${esc(fmtTokens(st.outputTokens))}</td>
           <td class="num muted" title="${esc(durTitle)}">${esc(fmtDuration(st.durationSec))}</td>
-          <td class="model-name-cell mono muted" title="${esc(st.model)}">${esc(shortModel(st.model))}</td>
+          <td class="step-model-cell mono muted" title="${esc(stepModelTitle)}">${esc(stepModelText)}</td>
           <td class="num muted">${esc(fmtTime(st.createdAt))}</td>
         </tr>`;
       })
