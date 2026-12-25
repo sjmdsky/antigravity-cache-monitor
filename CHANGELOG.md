@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.3.1] - 2026-12-26
+
+### Added
+- **Actual Returned Model ID in Steps Table**: Parses `genIdx` (`steps.metadata.f20.f3`) with a `genByIdx` fallback map and exposes each step's server-returned model slug (`gen_metadata.f1.f19`) as `actualModel` in `/api/cache`. The **Steps** table `Model` column now renders the full returned model ID (including canary/experiment variant suffixes) without ellipsis clipping, while hovering displays both `actualModel` and the tier alias when they differ and DB-less legacy sessions gracefully fall back to the shortened alias (#6).
+
 ## [1.3.0] - 2026-11-21
 
 ### Added

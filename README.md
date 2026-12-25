@@ -4,7 +4,7 @@
   <p><strong>Real-time prompt cache, context window, tool latency &amp; inference monitor for the Antigravity App side panel</strong></p>
   <p>Prompt cache hit rate · Millisecond TTFT · E2E / Decode tok/s · Context breakdown · Tool analytics</p>
   <p>
-    <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-v1.3.0-89DCEB?style=flat-square&labelColor=181825" alt="Version v1.3.0" /></a>
+    <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-v1.3.1-89DCEB?style=flat-square&labelColor=181825" alt="Version v1.3.1" /></a>
     <img src="https://img.shields.io/badge/platform-Antigravity%20App-A6E3A1?style=flat-square&labelColor=181825" alt="Platform Antigravity App" />
     <img src="https://img.shields.io/badge/node-%3E%3D%2022.5-A6E3A1?style=flat-square&labelColor=181825" alt="Node.js >= 22.5" />
     <img src="https://img.shields.io/badge/dependencies-0-89DCEB?style=flat-square&labelColor=181825" alt="Zero Dependencies" />
@@ -164,7 +164,7 @@ git clone https://github.com/sjmdsky/antigravity-cache-monitor.git "$HOME\.gemin
 | **2×2 KPI Grid** | Top row tracks Step and Σ Session cache hit rates; bottom row tracks TTFT and the `E2E / Decode` tok/s switcher. |
 | **Context Window Card** | Stacked progress bar (`System Prompt`, `Tools`, `Chat History`, etc.) with compaction badge and collapsible top-item breakdown filtered by category. |
 | **4-Metric Trend Chart** | Switches between Hit Rate, TTFT, tok/s, and Ctx (auto-focusing the latest 48 steps), annotated with `✂` compaction and `↻` retry markers; hover tooltip adds context usage, compaction savings, and retry/interruption errors. |
-| **Steps Table** | Reverse-chronological per-step breakdown: `Step \| Hit \| TTFT \| tok/s \| Read / New \| Out \| Dur \| Model \| Time`, with inline `✂` / `↻` tags. |
+| **Steps Table** | Reverse-chronological per-step breakdown: `Step \| Hit \| TTFT \| tok/s \| Read / New \| Out \| Dur \| Model \| Time`, with inline `✂` / `↻` tags and full server-returned model IDs (`gen_metadata.f1.f19`, including variant suffixes). |
 | **By Model Table** | Per-model summary table: `Model \| Steps \| Hit Rate \| P50 TTFT \| tok/s \| Hit / Total \| Out \| Time`. |
 | **Tools Table** | Wall-clock `Model vs. Tools` time split bar plus per-tool analytics: `Tool \| Calls \| Fail \| Total \| Avg \| Max`. |
 
@@ -231,5 +231,5 @@ No. Once pinned via **Pin Tab** in the right sidebar, the panel automatically tr
 
 ## Changelog and License
 
-- **Changelog**: See [CHANGELOG.md](./CHANGELOG.md) (latest release: `v1.3.0`)
+- **Changelog**: See [CHANGELOG.md](./CHANGELOG.md) (latest release: `v1.3.1`)
 - **License**: [MIT License](./LICENSE)
