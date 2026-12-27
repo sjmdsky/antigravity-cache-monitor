@@ -12,6 +12,7 @@
   const el = {
     app: document.getElementById('app'),
     modelPill: document.getElementById('model-pill'),
+    variantPill: document.getElementById('variant-pill'),
     btnLang: document.getElementById('btn-lang'),
     btnCompact: document.getElementById('btn-compact'),
     livePill: document.getElementById('live-pill'),
@@ -243,6 +244,31 @@
         toolAvgTitle: (p50, avg, max) => `P50 ${p50} · Avg ${avg} · Max ${max}`,
         toolFailTitle: (failed, canceled, running) => `${failed} failed · ${canceled} canceled · ${running} running`,
       },
+      variant: {
+        tag: 'canary',
+        activeTitle: (actual, req, count, total) =>
+          `Canary variant active: ${actual}${req && req !== actual ? ` (requested: ${req})` : ''} · ${count}/${total} steps in session`,
+        pastTitle: (summaryList, count, total) =>
+          `Canary variant hit earlier (${count}/${total} steps): ${summaryList}`,
+        stepTitle: (actual, req, badge, switchedFrom, fullModel, serviceTier) => {
+          const parts = [`Canary variant (${badge}): ${actual}`];
+          if (req && req !== actual) parts.push(`requested: ${req}`);
+          if (switchedFrom) parts.push(`switched: ${switchedFrom} → ${actual}`);
+          if (fullModel && fullModel !== actual) parts.push(`full: ${fullModel}`);
+          if (serviceTier) parts.push(`tier: ${serviceTier}`);
+          return parts.join(' · ');
+        },
+        switchOnlyTitle: (actual, req, switchedFrom, fullModel, serviceTier) => {
+          const parts = [actual && req && actual !== req ? `${actual} (${req})` : (actual || req)];
+          if (switchedFrom) parts.push(`switched: ${switchedFrom} → ${actual}`);
+          if (fullModel && fullModel !== actual) parts.push(`full: ${fullModel}`);
+          if (serviceTier) parts.push(`tier: ${serviceTier}`);
+          return parts.join(' · ');
+        },
+        modelTitle: (summaryList, count, total) =>
+          `Canary variants (${count}/${total} steps): ${summaryList}`,
+        switchEvent: (from, to) => `⇄ Routed: ${from} → ${to}`,
+      },
     },
     zh: {
       static: {
@@ -399,6 +425,31 @@
         toolsSplitTitle: (wall, cum, calls) => `墙钟耗时 ${wall} · ${calls} 次累计耗时 ${cum}`,
         toolAvgTitle: (p50, avg, max) => `P50 ${p50} · 均 ${avg} · 最大 ${max}`,
         toolFailTitle: (failed, canceled, running) => `失败 ${failed} · 取消 ${canceled} · 运行中 ${running}`,
+      },
+      variant: {
+        tag: '灰度',
+        activeTitle: (actual, req, count, total) =>
+          `当前命中灰度变体：${actual}${req && req !== actual ? `（请求：${req}）` : ''} · 本会话命中 ${count}/${total} 步`,
+        pastTitle: (summaryList, count, total) =>
+          `本会话曾命中灰度变体（${count}/${total} 步）：${summaryList}`,
+        stepTitle: (actual, req, badge, switchedFrom, fullModel, serviceTier) => {
+          const parts = [`灰度变体 (${badge})：${actual}`];
+          if (req && req !== actual) parts.push(`请求：${req}`);
+          if (switchedFrom) parts.push(`路由切换：${switchedFrom} → ${actual}`);
+          if (fullModel && fullModel !== actual) parts.push(`完整标识：${fullModel}`);
+          if (serviceTier) parts.push(`层级：${serviceTier}`);
+          return parts.join(' · ');
+        },
+        switchOnlyTitle: (actual, req, switchedFrom, fullModel, serviceTier) => {
+          const parts = [actual && req && actual !== req ? `${actual} (${req})` : (actual || req)];
+          if (switchedFrom) parts.push(`路由切换：${switchedFrom} → ${actual}`);
+          if (fullModel && fullModel !== actual) parts.push(`完整标识：${fullModel}`);
+          if (serviceTier) parts.push(`层级：${serviceTier}`);
+          return parts.join(' · ');
+        },
+        modelTitle: (summaryList, count, total) =>
+          `命中灰度变体（${count}/${total} 步）：${summaryList}`,
+        switchEvent: (from, to) => `⇄ 路由切换：${from} → ${to}`,
       },
     },
   };
@@ -788,6 +839,7 @@
     const emptyTexts = tr().empty[key] || tr().empty.initial;
     state.emptyKey = key;
     el.modelPill.classList.add('hidden');
+    el.variantPill.classList.add('hidden');
     el.dashboard.classList.add('hidden');
     el.emptyState.classList.remove('hidden');
     el.emptyTitle.textContent = emptyTexts.title;
@@ -1514,12 +1566,21 @@
       retryLine = `<div class="tooltip-ev ${st.interrupted ? 'c-bad' : 'c-low'}">${esc(msg)}</div>`;
     }
 
+    const v = tr().variant;
+    const tooltipModelHtml = st.isVariant && st.actualModel
+      ? `<span class="c-variant">${esc(st.actualModel)}</span><span class="variant-tag">${esc(v.tag)}</span>`
+      : esc(st.actualModel || shortModel(st.model));
+    const switchLine = st.variantSwitched && st.prevActualModel && st.actualModel
+      ? `<div class="tooltip-ev c-variant">${esc(v.switchEvent(st.prevActualModel, st.actualModel))}</div>`
+      : '';
+
     el.tooltip.innerHTML = `
       <div><strong>Step #${esc(st.seq)}</strong> · <span class="c-${tier}">${esc(rateLabel)}</span>${st.isMiss ? ' <span class="miss-flag">⚠ Miss</span>' : ''}</div>
       ${perfLine}
       <div class="muted mono">${tt.hitLine(esc(fmtTokens(st.cacheReadTokens)), esc(fmtTokens(st.totalInput)), esc(fmtTokens(st.outputTokens)), outSplit)}</div>
       ${ctxLine}
-      <div class="muted mono">${esc(shortModel(st.model))} · ${esc(fmtTime(st.createdAt))}${esc(durInfo)}</div>
+      <div class="muted mono">${tooltipModelHtml} · ${esc(fmtTime(st.createdAt))}${esc(durInfo)}</div>
+      ${switchLine}
       ${compactLine}
       ${retryLine}
     `;
@@ -1635,6 +1696,7 @@
 
     if (state.activeTab === 'models') {
       const mh = tb.modelHeaders;
+      const vt = tr().variant;
       const rows = models
         .map((m) => {
           const tier = tierOf(m.hitPct, m.steps <= 1 && m.cacheRead === 0);
@@ -1657,8 +1719,21 @@
               : (m.burstSteps > 0 ? tb.modelDecBurstOnly(m.burstSteps) : 'Decode --');
             tpsTitle = `${e2ePart} · ${decPart}`;
           }
+          let modelVariantBadge = '';
+          let modelCellTitle = m.model;
+          if (m.variantSteps > 0 && Array.isArray(m.variants) && m.variants.length > 0) {
+            const summaryList = m.variants.map((item) => `${item.model} (${item.steps})`).join(', ');
+            const badgeText = m.variants.length === 1
+              ? m.variants[0].badge
+              : `${m.variants[0].badge}+${m.variants.length - 1}`;
+            const vTitle = vt.modelTitle(summaryList, m.variantSteps, m.steps);
+            modelCellTitle = `${m.model} · ${vTitle}`;
+            modelVariantBadge = `<span class="variant-tag" title="${esc(vTitle)}">${esc(badgeText)}</span>`;
+          }
           return `<tr>
-            <td class="model-name-cell mono" title="${esc(m.model)}">${esc(shortModel(m.model))}</td>
+            <td class="model-name-cell mono" title="${esc(modelCellTitle)}">
+              <span class="model-cell-wrap"><span class="model-cell-text">${esc(shortModel(m.model))}</span>${modelVariantBadge}</span>
+            </td>
             <td class="num">${esc(m.steps)}</td>
             <td class="num">
               <span class="mini-bar-wrap">
@@ -1738,11 +1813,17 @@
         const retryTag = st.retryCount > 0
           ? `<span class="ev-tag ev-retry" title="${esc(tb.stepRetryTitle(st.retryCount, st.retryError, st.interrupted))}">↻${st.retryCount > 1 ? esc(st.retryCount) : ''}</span>`
           : '';
+        const vt = tr().variant;
         const stepModelText = st.actualModel || shortModel(st.model);
-        const stepModelTitle = (st.actualModel && st.model && st.actualModel !== st.model)
-          ? `${st.actualModel} (${st.model})`
-          : (st.actualModel || st.model);
-        return `<tr class="${st.isMiss ? 'row-miss' : ''}">
+        const stepModelTitle = st.isVariant && st.actualModel
+          ? vt.stepTitle(st.actualModel, st.model, st.variantBadge, st.prevActualModel, st.actualModelFull, st.serviceTier)
+          : vt.switchOnlyTitle(st.actualModel, st.model, st.prevActualModel, st.actualModelFull, st.serviceTier);
+        const variantBadgeHtml = st.isVariant
+          ? `<span class="variant-tag">${esc(vt.tag)}</span>`
+          : '';
+        const rowClass = st.isMiss ? 'row-miss' : (st.isVariant ? 'row-variant' : '');
+        const modelCellClass = st.isVariant ? 'step-model-cell mono is-variant' : 'step-model-cell mono muted';
+        return `<tr class="${rowClass}">
           <td class="step-cell mono muted">#${esc(st.seq)}${compactTag}${retryTag}</td>
           <td class="num c-${tier}"${hitTitle ? ` title="${esc(hitTitle)}"` : ''}>${esc(pctLabel)}${st.isMiss ? '<span class="miss-flag" title="Cache Miss">⚠</span>' : ''}</td>
           <td class="num c-${ttftTier(st.ttftMs)}" title="${esc(ttftTitle)}">${esc(fmtLatency(st.ttftMs))}</td>
@@ -1750,7 +1831,7 @@
           <td class="num muted">${esc(fmtTokens(st.cacheReadTokens))} / ${esc(fmtTokens(st.inputTokens))}</td>
           <td class="num muted"${outTitle ? ` title="${esc(outTitle)}"` : ''}>${esc(fmtTokens(st.outputTokens))}</td>
           <td class="num muted" title="${esc(durTitle)}">${esc(fmtDuration(st.durationSec))}</td>
-          <td class="step-model-cell mono muted" title="${esc(stepModelTitle)}">${esc(stepModelText)}</td>
+          <td class="${modelCellClass}" title="${esc(stepModelTitle)}">${esc(stepModelText)}${variantBadgeHtml}</td>
           <td class="num muted">${esc(fmtTime(st.createdAt))}</td>
         </tr>`;
       })
@@ -1786,6 +1867,25 @@
       el.modelPill.classList.remove('hidden');
     } else {
       el.modelPill.classList.add('hidden');
+    }
+
+    const s = payload.summary;
+    const vt = tr().variant;
+    if (s.activeIsVariant && s.activeVariantBadge) {
+      el.variantPill.className = 'variant-pill is-active';
+      el.variantPill.innerHTML = `<span class="variant-dot" aria-hidden="true"></span><span>${esc(s.activeVariantBadge)}</span>`;
+      el.variantPill.title = vt.activeTitle(s.activeActualModel || s.activeVariantBadge, s.activeModel, s.variantStepCount || 1, s.stepCount);
+    } else if (s.variantStepCount > 0 && Array.isArray(s.sessionVariants) && s.sessionVariants.length > 0) {
+      const top = s.sessionVariants[0];
+      const extra = s.sessionVariants.length > 1 ? `+${s.sessionVariants.length - 1}` : '';
+      const summaryList = s.sessionVariants.map((item) => `${item.model} (${item.steps})`).join(', ');
+      el.variantPill.className = 'variant-pill is-past';
+      el.variantPill.textContent = `${top.badge}${extra} · ${s.variantStepCount}`;
+      el.variantPill.title = vt.pastTitle(summaryList, s.variantStepCount, s.stepCount);
+    } else {
+      el.variantPill.className = 'variant-pill hidden';
+      el.variantPill.textContent = '';
+      el.variantPill.title = '';
     }
 
     renderKpis(payload.summary);

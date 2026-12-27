@@ -27,6 +27,122 @@ const MIN_E2E_MS = 100;
 const MAX_BREAKDOWN_ITEMS = 20;
 const MAX_RETRY_ERRORS = 3;
 const UTF8 = new TextDecoder('utf-8');
+const EFFORT_SUFFIX_RE = /-(?:xhigh|high|medium|low|thinking|minimal|default)$/i;
+const VERSION_SEGMENT_RE = /^([a-z]+)-(\d+(?:-\d+)?)-(.+)$/;
+const GENERIC_VARIANT_SUFFIX_RE = /-((?:control|canary|trial|shadow|exp(?:-[a-z0-9]+)?|ab-[a-z0-9]+|ultra-[a-z0-9]+|[a-z]))$/i;
+
+function canonicalModelSlug(s) {
+  return String(s || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^models\//, '')
+    .replace(/(\d+)\.(\d+)/g, '$1-$2')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function stripEffortSuffix(canon) {
+  let cur = canon;
+  while (EFFORT_SUFFIX_RE.test(cur)) {
+    const next = cur.replace(EFFORT_SUFFIX_RE, '');
+    if (!next || next === cur) break;
+    cur = next;
+  }
+  return cur;
+}
+
+function stripMajorVersion(canon) {
+  const m = canon.match(VERSION_SEGMENT_RE);
+  return m ? `${m[1]}-${m[3]}` : canon;
+}
+
+function formatVariantBadge(suffix) {
+  const clean = String(suffix || '').replace(/^[-_]+|[-_]+$/g, '').trim().toLowerCase();
+  if (!clean) return 'var';
+  if (/^[a-z0-9]{1,3}$/.test(clean)) return `-${clean}`;
+  return clean.length <= 12 ? clean : clean.slice(0, 12);
+}
+
+function displayNameToSlug(display) {
+  if (!display) return '';
+  const stripped = String(display).replace(/\([^)]*\)/g, ' ').trim();
+  return canonicalModelSlug(stripped);
+}
+
+function classifyModelVariant(entryModel, actualModel, modelDisplay) {
+  const rawActual = typeof actualModel === 'string' ? actualModel.trim() : '';
+  if (!rawActual) {
+    return { isVariant: false, variantSuffix: null, variantBadge: null };
+  }
+
+  const actualCanon = canonicalModelSlug(rawActual);
+  const actualNoEffort = stripEffortSuffix(actualCanon);
+  const actualNoVer = stripMajorVersion(actualCanon);
+  const actualNoVerNoEffort = stripMajorVersion(actualNoEffort);
+
+  const rawEntry = typeof entryModel === 'string' ? entryModel.trim() : '';
+  if (rawEntry) {
+    const entryCanon = canonicalModelSlug(rawEntry);
+    const entryBase = stripEffortSuffix(entryCanon);
+    const entryNoVer = stripMajorVersion(entryBase);
+
+    if (
+      actualCanon === entryCanon
+      || actualCanon === entryBase
+      || actualNoEffort === entryBase
+      || actualNoVer === entryNoVer
+      || actualNoVerNoEffort === entryNoVer
+    ) {
+      return { isVariant: false, variantSuffix: null, variantBadge: null };
+    }
+
+    const candidates = [
+      [actualCanon, entryCanon],
+      [actualCanon, entryBase],
+      [actualNoVer, entryNoVer],
+    ];
+    for (const [act, exp] of candidates) {
+      if (exp && act.startsWith(`${exp}-`)) {
+        const suffix = act.slice(exp.length + 1);
+        if (suffix && !/^(?:xhigh|high|medium|low|thinking|minimal|default)$/i.test(suffix)) {
+          return { isVariant: true, variantSuffix: suffix, variantBadge: formatVariantBadge(suffix) };
+        }
+      }
+    }
+
+    return { isVariant: false, variantSuffix: null, variantBadge: null };
+  }
+
+  const dispSlug = displayNameToSlug(modelDisplay);
+  if (dispSlug) {
+    const dispBase = stripEffortSuffix(dispSlug);
+    const dispNoVer = stripMajorVersion(dispBase);
+    if (
+      actualCanon === dispBase
+      || actualNoEffort === dispBase
+      || actualNoVer === dispNoVer
+      || actualNoVerNoEffort === dispNoVer
+    ) {
+      return { isVariant: false, variantSuffix: null, variantBadge: null };
+    }
+    for (const [act, exp] of [[actualNoEffort, dispBase], [actualNoVerNoEffort, dispNoVer]]) {
+      if (exp && act.startsWith(`${exp}-`)) {
+        const suffix = act.slice(exp.length + 1);
+        if (suffix && suffix !== 'tiered') {
+          return { isVariant: true, variantSuffix: suffix, variantBadge: formatVariantBadge(suffix) };
+        }
+      }
+    }
+  }
+
+  const m = actualCanon.match(GENERIC_VARIANT_SUFFIX_RE);
+  if (m && m[1]) {
+    const suffix = m[1];
+    return { isVariant: true, variantSuffix: suffix, variantBadge: formatVariantBadge(suffix) };
+  }
+
+  return { isVariant: false, variantSuffix: null, variantBadge: null };
+}
 
 const decodeUtf8 = (bytes) => (bytes && bytes.length > 0 ? UTF8.decode(bytes) : '');
 
@@ -334,7 +450,9 @@ function decodeContextBreakdown(buf) {
 function decodeGenMeta(buf, parseBreakdown) {
   let primaryStepIdx = null;
   let modelSlug = '';
+  let modelSlugFull = '';
   let modelDisplay = '';
+  let serviceTier = '';
   let retryField = 0;
   const errors = [];
   let compactionCutoff = null;
@@ -355,10 +473,19 @@ function decodeGenMeta(buf, parseBreakdown) {
           retryField = Number(inf.val);
         } else if (inf.wire !== 2) {
           continue;
+        } else if (inf.field === 4) {
+          for (const uf of parseProtoFields(inf.bytes)) {
+            if (uf.field === 13 && uf.wire === 2 && uf.bytes.length > 0) {
+              serviceTier = decodeUtf8(uf.bytes).trim();
+              break;
+            }
+          }
         } else if (inf.field === 19) {
           modelSlug = decodeUtf8(inf.bytes);
         } else if (inf.field === 21) {
           modelDisplay = decodeUtf8(inf.bytes);
+        } else if (inf.field === 22) {
+          modelSlugFull = decodeUtf8(inf.bytes);
         } else if (inf.field === 17) {
           if (errors.length < MAX_RETRY_ERRORS) {
             for (const af of parseProtoFields(inf.bytes)) {
@@ -396,7 +523,9 @@ function decodeGenMeta(buf, parseBreakdown) {
   return {
     primaryStepIdx,
     modelSlug,
+    modelSlugFull,
     modelDisplay,
+    serviceTier,
     compactionCutoff,
     contextTokens,
     compactionFlag,
@@ -668,6 +797,8 @@ function parseTranscript(filePath, dbPath, sig) {
   const steps = [];
   const modelMap = new Map();
   const seenModels = new Set();
+  const lastActualByModel = new Map();
+  const sessionVariantMap = new Map();
   let seq = 0;
   let totalUncached = 0;
   let totalCacheRead = 0;
@@ -689,6 +820,7 @@ function parseTranscript(filePath, dbPath, sig) {
   let compactionCount = 0;
   let retryStepCount = 0;
   let totalRetries = 0;
+  let variantStepCount = 0;
 
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
@@ -707,11 +839,37 @@ function parseTranscript(filePath, dbPath, sig) {
     const totalInput = inputTokens + cacheReadTokens + cacheCreateTokens;
     const hitPct = totalInput > 0 ? Math.round((cacheReadTokens * 100) / totalInput) : 0;
     const hitRate = totalInput > 0 ? Math.round((cacheReadTokens * 1000) / totalInput) / 10 : 0;
+    const rawEntryModel = typeof entry.model === 'string' ? entry.model.trim() : '';
     const actualModel = (gen?.modelSlug && gen.modelSlug.trim()) ? gen.modelSlug.trim() : null;
-    const model = (typeof entry.model === 'string' && entry.model)
+    const actualModelFull = (gen?.modelSlugFull && gen.modelSlugFull.trim()) ? gen.modelSlugFull.trim() : null;
+    const serviceTier = (gen?.serviceTier && gen.serviceTier.trim()) ? gen.serviceTier.trim() : null;
+    const model = rawEntryModel
       || actualModel
       || gen?.modelDisplay
       || 'unknown';
+    const { isVariant, variantSuffix, variantBadge } = classifyModelVariant(rawEntryModel, actualModel, gen?.modelDisplay || '');
+    const prevActualForModel = lastActualByModel.get(model) || null;
+    const variantSwitched = Boolean(prevActualForModel && actualModel && prevActualForModel !== actualModel);
+    const prevActualModel = variantSwitched ? prevActualForModel : null;
+    if (actualModel) {
+      lastActualByModel.set(model, actualModel);
+    }
+    if (isVariant && actualModel) {
+      variantStepCount += 1;
+      const sv = sessionVariantMap.get(actualModel);
+      if (sv) {
+        sv.steps += 1;
+        sv.lastSeq = seq;
+      } else {
+        sessionVariantMap.set(actualModel, {
+          model: actualModel,
+          suffix: variantSuffix,
+          badge: variantBadge,
+          steps: 1,
+          lastSeq: seq,
+        });
+      }
+    }
     const isFirstForModel = !seenModels.has(model);
     seenModels.add(model);
     const isCold = isFirstForModel && cacheReadTokens === 0;
@@ -827,6 +985,13 @@ function parseTranscript(filePath, dbPath, sig) {
       stepIndex,
       model,
       actualModel,
+      actualModelFull,
+      serviceTier,
+      isVariant,
+      variantSuffix,
+      variantBadge,
+      variantSwitched,
+      prevActualModel,
       createdAt,
       inputTokens,
       cacheReadTokens,
@@ -880,6 +1045,8 @@ function parseTranscript(filePath, dbPath, sig) {
         validE2eSteps: 0,
         burstSteps: 0,
         totalGenMs: 0,
+        variantSteps: 0,
+        variantMap: new Map(),
       };
       modelMap.set(model, m);
     }
@@ -906,6 +1073,22 @@ function parseTranscript(filePath, dbPath, sig) {
       m.validE2eSteps += 1;
     }
     if (isBurst) m.burstSteps += 1;
+    if (isVariant && actualModel) {
+      m.variantSteps += 1;
+      const mv = m.variantMap.get(actualModel);
+      if (mv) {
+        mv.steps += 1;
+        mv.lastSeq = seq;
+      } else {
+        m.variantMap.set(actualModel, {
+          model: actualModel,
+          suffix: variantSuffix,
+          badge: variantBadge,
+          steps: 1,
+          lastSeq: seq,
+        });
+      }
+    }
   }
 
   const stepCount = steps.length;
@@ -924,11 +1107,14 @@ function parseTranscript(filePath, dbPath, sig) {
     : null;
 
   const models = [...modelMap.values()]
-    .map(({ ttfts, validTpsOut, validTpsGenMs, validE2eOut, validE2eModelMs, totalGenMs, ...rest }) => {
+    .map(({ ttfts, validTpsOut, validTpsGenMs, validE2eOut, validE2eModelMs, totalGenMs, variantMap, ...rest }) => {
       const sortedTtfts = [...ttfts].sort((a, b) => a - b);
       const mAvgTtft = sortedTtfts.length > 0
         ? Math.round(sortedTtfts.reduce((acc, v) => acc + v, 0) / sortedTtfts.length)
         : null;
+      const variants = [...variantMap.values()]
+        .sort((a, b) => (b.lastSeq - a.lastSeq) || (b.steps - a.steps))
+        .map(({ lastSeq: _lastSeq, ...v }) => v);
       return {
         ...rest,
         hitPct: rest.totalInput > 0 ? Math.round((rest.cacheRead * 100) / rest.totalInput) : 0,
@@ -942,9 +1128,14 @@ function parseTranscript(filePath, dbPath, sig) {
         decodeTps: validTpsGenMs > 0 ? Math.round((validTpsOut * 10000) / validTpsGenMs) / 10 : null,
         e2eTps: validE2eModelMs > 0 ? Math.round((validE2eOut * 10000) / validE2eModelMs) / 10 : null,
         totalGenMs: totalGenMs > 0 ? totalGenMs : null,
+        variants,
       };
     })
     .sort((a, b) => (b.steps - a.steps) || (b.totalInput - a.totalInput));
+
+  const sessionVariants = [...sessionVariantMap.values()]
+    .sort((a, b) => (b.lastSeq - a.lastSeq) || (b.steps - a.steps))
+    .map(({ lastSeq: _lastSeq, ...v }) => v);
 
   const context = (dbData?.latestContext && dbData.latestContext.limit > 0)
     ? {
@@ -981,6 +1172,12 @@ function parseTranscript(filePath, dbPath, sig) {
     missCount,
     isColdSession: stepCount <= 1 && totalCacheRead === 0,
     activeModel: latestStep?.model || null,
+    activeActualModel: latestStep?.actualModel || null,
+    activeIsVariant: Boolean(latestStep?.isVariant),
+    activeVariantBadge: latestStep?.variantBadge || null,
+    activeVariantSuffix: latestStep?.variantSuffix || null,
+    variantStepCount,
+    sessionVariants,
     totalDurationSec: timedStepCount > 0 ? totalDurationSec : null,
     avgDurationSec: timedStepCount > 0 ? Math.round(totalDurationSec / timedStepCount) : null,
     timedStepCount,
@@ -1091,7 +1288,7 @@ function startServer() {
   app.run();
 }
 
-export { readDbData, parseTranscript };
+export { readDbData, parseTranscript, classifyModelVariant };
 
 if (!process.env.CACHE_MONITOR_NO_RUN) {
   startServer();

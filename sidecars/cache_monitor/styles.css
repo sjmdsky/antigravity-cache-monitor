@@ -21,6 +21,7 @@
   --cm-ctx-chat: #2f855a;
   --cm-ctx-other: #7c8590;
   --cm-event-compact: #805ad5;
+  --cm-variant: #0e7490;
   --cm-hover: color-mix(in srgb, var(--cm-fg) 5%, transparent);
   --cm-track: color-mix(in srgb, var(--cm-fg) 10%, transparent);
   --cm-font: var(--font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
@@ -39,6 +40,7 @@
   --cm-ctx-chat: #a6e3a1;
   --cm-ctx-other: #7f849c;
   --cm-event-compact: #cba6f7;
+  --cm-variant: #89dceb;
   --cm-track: color-mix(in srgb, var(--cm-fg) 12%, transparent);
 }
 
@@ -108,10 +110,47 @@ body {
   border: 1px solid var(--cm-border);
   border-radius: 999px;
   padding: 1px 7px;
+  min-width: 0;
+  flex-shrink: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 145px;
+}
+
+.variant-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--cm-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.3;
+  padding: 1px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: var(--cm-variant);
+}
+
+.variant-pill.is-active {
+  background: color-mix(in srgb, var(--cm-variant) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cm-variant) 50%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--cm-variant) 12%, transparent);
+}
+
+.variant-pill.is-past {
+  font-weight: 600;
+  background: color-mix(in srgb, var(--cm-variant) 9%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--cm-variant) 42%, transparent);
+}
+
+.variant-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--cm-variant);
+  flex-shrink: 0;
 }
 
 .topbar-right {
@@ -506,6 +545,10 @@ body {
   border-bottom: none;
 }
 
+.detail-table tr.row-variant {
+  background: color-mix(in srgb, var(--cm-variant) 6%, transparent);
+}
+
 .detail-table tr.row-miss {
   background: color-mix(in srgb, var(--cm-bad) 7%, transparent);
 }
@@ -536,7 +579,20 @@ body {
 }
 
 .model-name-cell {
-  max-width: 115px;
+  max-width: 135px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-cell-wrap {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.model-cell-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -544,6 +600,31 @@ body {
 
 .step-model-cell {
   white-space: nowrap;
+}
+
+.step-model-cell.is-variant {
+  color: var(--cm-variant);
+  font-weight: 600;
+}
+
+.variant-tag {
+  display: inline-block;
+  font-family: var(--cm-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 3px;
+  margin-left: 4px;
+  line-height: 1.35;
+  vertical-align: middle;
+  flex-shrink: 0;
+  color: var(--cm-variant);
+  background: color-mix(in srgb, var(--cm-variant) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cm-variant) 38%, transparent);
+}
+
+.c-variant {
+  color: var(--cm-variant);
 }
 
 .mini-bar-wrap {
