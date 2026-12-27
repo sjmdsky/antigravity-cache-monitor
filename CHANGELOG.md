@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.3.2] - 2026-12-27
+
+### Added
+- **Canary / A-B Model Variant Highlight Badges**: Automatically detects server-returned routing variant suffixes (`gen_metadata.f1.f19` vs. requested tier alias, without hardcoding model codenames) and tracks per-model mid-session routing switches plus optional `gen_metadata.f1.f22` (`actualModelFull`) and `usage.f13` (`serviceTier`) fields (#7).
+  - **Top Bar Pill**: Shows a solid highlighted badge when the active step hits a canary variant (visible even in Compact mode), a dashed historical summary pill if earlier steps in the session hit a variant, and stays hidden during normal sessions.
+  - **Steps, By Model & Trend Chart Tooltip**: Highlights canary rows and model cells in **Steps** with inline bilingual `canary` / `灰度` tags and detailed tooltips (including `A → B` routing switches), adds suffix tags in **By Model**, and highlights variant slugs & transitions in the chart tooltip.
+
 ## [1.3.1] - 2026-12-26
 
 ### Added

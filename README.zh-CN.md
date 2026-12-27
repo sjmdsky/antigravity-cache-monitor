@@ -4,7 +4,7 @@
   <p><strong>Antigravity App 侧边栏实时提示词缓存、上下文窗口、工具耗时与推理性能监控插件</strong></p>
   <p>提示词缓存命中率 · 毫秒级 TTFT 首字延迟 · E2E / Decode 吞吐 · 上下文拆解 · 工具耗时分析</p>
   <p>
-    <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-v1.3.1-89DCEB?style=flat-square&labelColor=181825" alt="Version v1.3.1" /></a>
+    <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-v1.3.2-89DCEB?style=flat-square&labelColor=181825" alt="Version v1.3.2" /></a>
     <img src="https://img.shields.io/badge/platform-Antigravity%20App-A6E3A1?style=flat-square&labelColor=181825" alt="Platform Antigravity App" />
     <img src="https://img.shields.io/badge/node-%3E%3D%2022.5-A6E3A1?style=flat-square&labelColor=181825" alt="Node.js >= 22.5" />
     <img src="https://img.shields.io/badge/dependencies-0-89DCEB?style=flat-square&labelColor=181825" alt="Zero Dependencies" />
@@ -160,12 +160,12 @@ git clone https://github.com/sjmdsky/antigravity-cache-monitor.git "$HOME\.gemin
 
 | UI 模块 | 功能与交互 |
 | :--- | :--- |
-| **顶栏控制区** | 展示当前活跃模型标签、**语言切换（`中文 / EN`）**按钮（默认英文界面，一键切换中文）、**紧凑**模式切换按钮（折叠趋势图与明细，仅保留 2×2 四张核心卡片）及 `Live / Paused / Reconnecting` 轮询状态指示。 |
+| **顶栏控制区** | 展示当前活跃模型标签、**灰度变体高亮角标**（当前命中实线高亮、历史命中虚线提醒，紧凑模式亦可见）、**语言切换（`中文 / EN`）**按钮（默认英文界面，一键切换中文）、**紧凑**模式切换按钮（折叠趋势图与明细，仅保留 2×2 四张核心卡片）及 `Live / Paused / Reconnecting` 轮询状态指示。 |
 | **2×2 核心指标卡** | 上排展示单步与累计缓存命中率，下排展示 TTFT 与 `E2E / Decode` 速率切换。 |
 | **上下文窗口卡片** | 展示分类堆叠进度条（`系统提示词`、`工具定义`、`对话历史` 等）与压缩徽章，可折叠展开查看分类过滤后的 Top 条目明细。 |
 | **四指标趋势图** | 支持在 `命中率 / TTFT / tok/s / 上下文` 间切换（超 48 步自动聚焦最近 48 步），叠加 `✂` 压缩与 `↻` 重试标线；悬停 Tooltip 额外展示上下文占用、压缩释放量与重试报错摘要。 |
-| **步骤明细（Tab 1）** | 按最新步倒序展示，列顺序为 `步 \| 命中 \| TTFT \| tok/s \| 读 / 新增 \| 输出 \| 用时 \| 模型 \| 时间`，步号旁内联标注 `✂` / `↻`，模型列直接显示服务端实际返回的模型编号（含灰度/实验后缀）。 |
-| **按模型汇总（Tab 2）** | 按模型聚合展示 `模型 \| 步数 \| 命中率 \| P50 TTFT \| tok/s \| 命中 / 总输入 \| 输出 \| 总用时`。 |
+| **步骤明细（Tab 1）** | 按最新步倒序展示，列顺序为 `步 \| 命中 \| TTFT \| tok/s \| 读 / 新增 \| 输出 \| 用时 \| 模型 \| 时间`，步号旁内联标注 `✂` / `↻`，模型列直接显示服务端实际返回的模型编号，并在命中灰度后缀时高亮展示 `灰度` 角标。 |
+| **按模型汇总（Tab 2）** | 按模型聚合展示 `模型 \| 步数 \| 命中率 \| P50 TTFT \| tok/s \| 命中 / 总输入 \| 输出 \| 总用时`，命中灰度变体时在模型名旁附带后缀角标。 |
 | **工具分析（Tab 3）** | 展示墙钟口径的 `模型 vs 工具` 耗时拆分条，以及按工具聚合的 `工具 \| 次数 \| 失败 \| 总耗时 \| 均耗时 \| 最大`。 |
 
 > 语言偏好、紧凑模式状态、上下文明细展开状态、当前选中的趋势图指标以及 `E2E / Decode` 速率口径均自动持久化于 `localStorage`，切换或重载后保留偏好。
@@ -231,5 +231,5 @@ cache-monitor/
 
 ## 更新日志与开源协议
 
-- **更新日志**：查看 [CHANGELOG.md](./CHANGELOG.md)（当前最新版本 `v1.3.1`）
+- **更新日志**：查看 [CHANGELOG.md](./CHANGELOG.md)（当前最新版本 `v1.3.2`）
 - **开源协议**：[MIT License](./LICENSE)
